@@ -11,11 +11,11 @@ const BUSINESS_TYPES = [
   "Local Service Business"
 ];
 
-const WHATSAPP_NUMBER = "2348000000000";
-const CONTACT_EMAIL = "hello@brandlaunch.example";
+const WHATSAPP_NUMBER = "2347035371975";
+const CONTACT_EMAIL = "damilola.e.adeojo@gmail.com";
 
 const starterSite = {
-  name: "Northstar Growth Collective",
+  name: "Damilola Enterprise",
   description:
     "A strategy-led marketing partner helping ambitious brands sharpen their message, attract qualified leads, and turn attention into steady revenue growth.",
   services: [
@@ -26,9 +26,9 @@ const starterSite = {
   ],
   cta: {
     whatsapp:
-      "Hello Northstar Growth Collective, I would like to explore a marketing plan for my business.",
+      "Hello Damilola Enterprise, I would like to explore a marketing plan for my business.",
     email:
-      "Hello Northstar Growth Collective, I am interested in discussing your digital marketing services and next steps.",
+      "Hello Damilola Enterprise, I am interested in discussing your digital marketing services and next steps.",
     formMessage:
       "Thanks for reaching out. We would love to learn about your goals and prepare a tailored marketing roadmap."
   }
