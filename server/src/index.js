@@ -3,7 +3,10 @@ import { fileURLToPath } from "node:url";
 import cors from "cors";
 import dotenv from "dotenv";
 import express from "express";
-import { validateWebsitePayload } from "./utils/validateWebsite.js";
+import {
+  generateWebsiteContent,
+  normalizeGenerateInput
+} from "./utils/generateWebsiteContent.js";
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const currentDirectory = path.dirname(currentFilePath);
@@ -11,61 +14,8 @@ const currentDirectory = path.dirname(currentFilePath);
 dotenv.config({ path: path.resolve(currentDirectory, "../.env"), quiet: true });
 
 const PORT = Number(process.env.PORT) || 5000;
-const MODEL = process.env.GEMINI_MODEL || process.env.OPENAI_MODEL || "gemini-2.0-flash";
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY;
-const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
-
-const responseSchema = {
-  type: "object",
-  additionalProperties: false,
-  required: ["name", "description", "services", "cta"],
-  properties: {
-    name: {
-      type: "string"
-    },
-    description: {
-      type: "string"
-    },
-    services: {
-      type: "array",
-      minItems: 4,
-      items: {
-        type: "string"
-      }
-    },
-    cta: {
-      type: "object",
-      additionalProperties: false,
-      required: ["whatsapp", "email", "formMessage"],
-      properties: {
-        whatsapp: {
-          type: "string"
-        },
-        email: {
-          type: "string"
-        },
-        formMessage: {
-          type: "string"
-        }
-      }
-    }
-  }
-};
 
 const app = express();
-
-function extractTextFromGeminiResponse(payload) {
-  const parts = payload?.candidates?.[0]?.content?.parts;
-
-  if (!Array.isArray(parts) || parts.length === 0) {
-    return "";
-  }
-
-  return parts
-    .map((part) => (typeof part?.text === "string" ? part.text : ""))
-    .join("")
-    .trim();
-}
 
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
@@ -74,13 +24,13 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
-app.post("/generate", async (req, res) => {
+app.get("/api/health", (_req, res) => {
+  res.json({ status: "ok" });
+});
+
+async function handleGenerate(req, res) {
   try {
-    const description = typeof req.body.description === "string" ? req.body.description.trim() : "";
-    const businessType =
-      typeof req.body.businessType === "string" && req.body.businessType.trim()
-        ? req.body.businessType.trim()
-        : "Digital Marketing Agency";
+    const { description, businessType } = normalizeGenerateInput(req.body);
 
     if (!description) {
       return res.status(400).json({
@@ -88,65 +38,8 @@ app.post("/generate", async (req, res) => {
       });
     }
 
-    if (!GEMINI_API_KEY) {
-      return res.status(500).json({
-        error: "Server configuration error: GEMINI_API_KEY is missing."
-      });
-    }
-
-    const prompt = `You are a senior brand strategist and website copywriter. Create concise, polished, conversion-focused landing page content with a professional digital marketing agency tone. Keep services specific and practical.
-
-Create website content for this business.
-
-Business description: ${description}
-Business type: ${businessType}
-
-Return only the JSON object requested by the schema. The business name should feel premium and believable. The description should be 2-3 crisp sentences. Services must be a list of at least 4 clear offerings. The CTA messages should feel warm, confident, and ready for client outreach.`;
-
-    const geminiResponse = await fetch(GEMINI_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": GEMINI_API_KEY
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: prompt }]
-          }
-        ],
-        generationConfig: {
-          temperature: 0.8,
-          responseMimeType: "application/json",
-          responseJsonSchema: responseSchema
-        }
-      })
-    });
-
-    const geminiPayload = await geminiResponse.json();
-
-    if (!geminiResponse.ok) {
-      const apiMessage = geminiPayload?.error?.message;
-      const apiError = new Error(apiMessage || "Gemini API request failed.");
-      apiError.status = geminiResponse.status;
-      throw apiError;
-    }
-
-    if (geminiPayload?.promptFeedback?.blockReason) {
-      throw new Error(`The AI model blocked the request: ${geminiPayload.promptFeedback.blockReason}.`);
-    }
-
-    const rawText = extractTextFromGeminiResponse(geminiPayload);
-
-    if (!rawText) {
-      throw new Error("The AI model returned an empty response.");
-    }
-
-    const parsed = JSON.parse(rawText);
-    const validatedPayload = validateWebsitePayload(parsed);
-
-    return res.json(validatedPayload);
+    const payload = await generateWebsiteContent({ description, businessType });
+    return res.json(payload);
   } catch (error) {
     console.error("Generation error:", error);
 
@@ -170,7 +63,10 @@ Return only the JSON object requested by the schema. The business name should fe
       error: errorMessage
     });
   }
-});
+}
+
+app.post("/generate", handleGenerate);
+app.post("/api/generate", handleGenerate);
 
 app.use((_req, res) => {
   res.status(404).json({
